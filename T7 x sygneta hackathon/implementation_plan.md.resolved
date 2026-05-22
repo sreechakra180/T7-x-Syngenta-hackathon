@@ -1,0 +1,440 @@
+# 🏆 KrishiMind AI — Implementation Plan
+
+**Deadline:** May 20, 2026 (4 days remaining)  
+**Strategy:** Build a stunning, functional MVP that demonstrates RAG accuracy, multilingual generation, and the viral KrishiGarv selfie feature.
+
+---
+
+## User Review Required
+
+> [!IMPORTANT]
+> **API Keys Needed Before We Start:**
+> 1. **Groq API Key** — Sign up at [console.groq.com](https://console.groq.com) (free, instant)
+> 2. **Twilio Account SID + Auth Token** — Sign up at [twilio.com](https://twilio.com) (free $15 trial)
+> 3. **Google Cloud API Key** — For Translate & TTS (free tier: 500K chars/month)
+> 
+> Please provide these or confirm you'll set them up so I can proceed with integration.
+
+> [!WARNING]
+> **Tailwind CSS:** The PRD explicitly requests Tailwind CSS. I'll use **Tailwind CSS v4** with the Vite plugin for fastest setup. Please confirm this is acceptable.
+
+> [!IMPORTANT]
+> **Monorepo vs Separate Repos:** I plan to build this as a **monorepo** with `/frontend` (React+Vite) and `/backend` (FastAPI) directories. This simplifies development and deployment. Confirm?
+
+---
+
+## Open Questions
+
+1. **Do you have any Syngenta product manual PDFs** or should I create realistic synthetic agronomic knowledge base documents?
+2. **Team coordination:** Are your 2 teammates working in parallel? Should I scaffold their areas (backend APIs, frontend components) or build everything end-to-end?
+3. **Deployment target:** Render (backend) + Netlify (frontend) as stated in PRD, or do you prefer Vercel?
+4. **Do you have the May 13 internal dataset** that was mentioned? If yes, where is it?
+
+---
+
+## Architecture Overview
+
+```mermaid
+graph TB
+    subgraph Frontend["Frontend (React + Vite + Tailwind)"]
+        Dashboard["Campaign Dashboard"]
+        Selfie["KrishiGarv Selfie Tool"]
+        Analytics["Analytics Dashboard"]
+        PWA["PWA Service Worker"]
+    end
+    
+    subgraph Backend["Backend (FastAPI + Python)"]
+        API["REST API Layer"]
+        RAG["RAG Pipeline"]
+        Agents["Multi-Agent Orchestrator"]
+        ML["ML Models"]
+    end
+    
+    subgraph Data["Data Layer"]
+        ChromaDB["ChromaDB (Vectors)"]
+        Supabase["Supabase (PostgreSQL)"]
+        Redis["Upstash Redis"]
+    end
+    
+    subgraph External["External Services"]
+        Groq["Groq LLama3 API"]
+        Twilio["Twilio (WhatsApp/SMS)"]
+        GTranslate["Google Translate"]
+        GTTS["Google TTS"]
+        Weather["Open-Meteo Weather"]
+    end
+    
+    Frontend --> API
+    API --> RAG
+    API --> Agents
+    API --> ML
+    RAG --> ChromaDB
+    RAG --> Groq
+    Agents --> GTranslate
+    Agents --> GTTS
+    Agents --> Weather
+    API --> Supabase
+    API --> Redis
+    API --> Twilio
+```
+
+---
+
+## Proposed Changes
+
+### Component 1: Project Scaffolding & Infrastructure
+
+#### [NEW] Root project structure
+```
+SYGENTA HACKATHON/
+├── frontend/                 # React + Vite + Tailwind
+│   ├── src/
+│   │   ├── components/       # Reusable UI components
+│   │   ├── pages/            # Dashboard, Analytics, Selfie, Campaigns
+│   │   ├── hooks/            # Custom React hooks
+│   │   ├── services/         # API client functions
+│   │   ├── i18n/             # Internationalization (Telugu, Tamil, Hindi)
+│   │   ├── assets/           # Images, frames, icons
+│   │   └── styles/           # Global CSS + design tokens
+│   ├── public/
+│   │   └── sw.js             # Service worker for PWA
+│   └── package.json
+├── backend/
+│   ├── app/
+│   │   ├── api/              # FastAPI route handlers
+│   │   ├── agents/           # Multi-agent orchestration
+│   │   ├── rag/              # RAG pipeline (ChromaDB + embeddings)
+│   │   ├── models/           # ML models (receptivity, channel optimizer)
+│   │   ├── services/         # Twilio, translation, TTS services
+│   │   ├── data/             # Synthetic data generators
+│   │   └── knowledge_base/   # Agronomic documents for RAG
+│   ├── requirements.txt
+│   └── main.py
+├── docs/                     # 10-page documentation
+├── assets/                   # Branded frames, templates
+└── README.md
+```
+
+---
+
+### Component 2: Backend — FastAPI + RAG Pipeline (CRITICAL)
+
+#### [NEW] `backend/main.py`
+- FastAPI app with CORS, lifespan events, ChromaDB initialization
+- Health check, versioning
+
+#### [NEW] `backend/app/rag/pipeline.py`
+- **ChromaDB** persistent vector store
+- **Sentence Transformers** (`all-MiniLM-L6-v2`) for embeddings
+- Document chunking with overlap (500 chars, 100 overlap)
+- Semantic search with farmer context (crop, region, language, pest)
+- Grounded generation via Groq LLama3-70b
+- **Hallucination guard:** System prompt enforces RAG-only answers with source citations
+
+#### [NEW] `backend/app/rag/knowledge_base.py`
+- Loader for agronomic documents (PDF/text)
+- Pre-built knowledge for: Rice, Cotton, Wheat
+- Pest guides for: Blast, Bollworm, Stem Borer, Aphids, Rust, etc.
+- Regional practices for: Andhra Pradesh, Maharashtra, Tamil Nadu
+
+#### [NEW] `backend/app/agents/orchestrator.py`
+- **Master Orchestrator:** Routes tasks to specialized agents
+- **Context Agent:** Aggregates weather (Open-Meteo) + crop stage + pest data
+- **Content Agent:** LLM generation with RAG grounding + translation
+- **Channel Agent:** Selects WhatsApp/SMS/Voice based on farmer profile
+- **Outcome Agent:** Tracks delivery & engagement
+
+#### [NEW] `backend/app/agents/content_agent.py`
+- Multilingual content generation (Telugu, Tamil, Hindi, English)
+- Tone adaptation per channel:
+  - WhatsApp: Casual, emoji-rich, ~300 chars
+  - SMS: Compressed, 160 chars, emoji urgency codes 🔴🟡🟢
+  - Voice: Simple vocabulary, slow pacing instructions
+- Regional crop terminology (not just Google Translate)
+
+#### [NEW] `backend/app/agents/context_agent.py`
+- Weather data fetching from Open-Meteo API
+- Pest pressure scoring (0-10)
+- Crop stage detection from calendar
+- Campaign urgency scoring
+
+#### [NEW] `backend/app/services/twilio_service.py`
+- WhatsApp message sending via Twilio trial
+- SMS sending
+- Message status tracking (sent, delivered, read)
+- Reply handling
+
+#### [NEW] `backend/app/services/translation_service.py`
+- Google Translate API integration
+- Custom agricultural vocabulary overlay
+- Language detection
+
+#### [NEW] `backend/app/services/tts_service.py`
+- Google TTS for Hindi, Tamil, Telugu
+- Audio file generation and serving
+- Slow pacing for farmer comprehension
+
+#### [NEW] `backend/app/models/receptivity.py`
+- XGBoost receptivity prediction model
+- Features: weather (3), crop (2), region (1), time (2), history (2)
+- Train on synthetic data with realistic patterns
+- Feature importance visualization endpoint
+
+#### [NEW] `backend/app/data/synthetic.py`
+- Generate 1000 farmer profiles across 5 states
+- Generate 1000 campaign records with realistic metrics
+- Generate 100 pest threat scenarios
+- Seed database on first run
+
+#### [NEW] `backend/app/api/campaigns.py`
+- `POST /api/campaigns` — Create campaign (crop, region, language, channel)
+- `GET /api/campaigns` — List campaigns with status
+- `GET /api/campaigns/{id}` — Campaign details + generated messages
+- `POST /api/campaigns/{id}/generate` — Generate personalized messages via RAG
+- `POST /api/campaigns/{id}/send` — Send test messages via Twilio
+- `GET /api/campaigns/{id}/analytics` — Campaign performance metrics
+
+#### [NEW] `backend/app/api/farmers.py`
+- `GET /api/farmers` — List farmers with filters (region, crop, language)
+- `GET /api/farmers/{id}` — Farmer profile with history
+- `POST /api/farmers` — Add farmer profile
+
+#### [NEW] `backend/app/api/selfie.py`
+- `POST /api/selfie/detect-crop` — Crop detection from image (HuggingFace)
+- `POST /api/selfie/generate` — Generate branded KrishiGarv image
+- Frame overlay with Pillow/OpenCV
+
+#### [NEW] `backend/app/api/analytics.py`
+- `GET /api/analytics/overview` — KPI cards data
+- `GET /api/analytics/language-distribution` — Language chart data
+- `GET /api/analytics/channel-performance` — Channel breakdown
+- `GET /api/analytics/conversion-funnel` — Funnel metrics
+
+#### [NEW] `backend/app/api/rag.py`
+- `POST /api/rag/query` — Direct RAG query for demo purposes
+- `GET /api/rag/status` — Knowledge base status (document count, index health)
+
+---
+
+### Component 3: Frontend — React Dashboard (HIGH IMPACT)
+
+#### [NEW] `frontend/src/pages/DashboardPage.jsx`
+- Hero KPI cards (Messages Sent, Delivered, Opened, Converted)
+- Recent campaigns list with status badges
+- Quick actions (New Campaign, Send Test, View Analytics)
+- Regional map placeholder with state highlights
+
+#### [NEW] `frontend/src/pages/CampaignPage.jsx`
+- 6-step campaign creation wizard:
+  1. Select Crop + Region
+  2. Select Language + Channel
+  3. AI generates messages (streaming effect)
+  4. Review/Edit messages with language toggle
+  5. Select target farmer segment
+  6. Schedule & Launch
+- Real-time message generation with typing animation
+- Side-by-side language comparison view
+
+#### [NEW] `frontend/src/pages/FarmersPage.jsx`
+- Farmer list with avatar, crop, region, language badges
+- Search & filter by state, crop, language
+- Farmer detail modal with history timeline
+- Receptivity score visualization
+
+#### [NEW] `frontend/src/pages/AnalyticsPage.jsx`
+- Interactive charts (Recharts):
+  - Line chart: Campaign performance over time
+  - Pie chart: Language distribution
+  - Bar chart: Channel preference breakdown
+  - Funnel chart: Conversion funnel
+- Date range filter
+- Export data button
+
+#### [NEW] `frontend/src/pages/SelfieToolPage.jsx`
+- Camera/upload interface with drag-drop zone
+- AI crop detection display ("Detected: Rice 🌾")
+- Crop & product dropdown selectors
+- 3 branded frame templates (Rice, Cotton, Wheat)
+- Preview with frame overlay
+- Download + WhatsApp share buttons
+- **This is the "wow factor" demo moment**
+
+#### [NEW] `frontend/src/pages/RAGDemoPage.jsx`
+- Interactive RAG query interface
+- Shows retrieved context chunks with relevance scores
+- Generated answer with source citations
+- Hallucination rate indicator
+- **Purpose: Demo RAG capability to judges**
+
+#### [NEW] `frontend/src/components/Sidebar.jsx`
+- Navigation: Dashboard, Campaigns, Farmers, Analytics, KrishiGarv, RAG Demo
+- Collapsible on mobile
+- Active state indicators
+- KrishiMind AI logo + branding
+
+#### [NEW] `frontend/src/components/Header.jsx`
+- Campaign selector dropdown
+- Language switcher (EN/HI/TE/TA)
+- Notification bell
+- User profile avatar
+
+#### [NEW] `frontend/src/components/KPICard.jsx`
+- Animated counter
+- Trend indicator (↑↓)
+- Glassmorphism card design
+- Icon + label
+
+#### [NEW] `frontend/src/components/MessagePreview.jsx`
+- WhatsApp-style bubble preview
+- SMS-style preview
+- Voice player preview
+- Language toggle tabs
+
+#### [NEW] `frontend/src/components/CampaignWizard.jsx`
+- Multi-step form with progress indicator
+- Animated transitions between steps
+- Validation at each step
+
+---
+
+### Component 4: Design System & Styling
+
+#### [NEW] `frontend/src/styles/index.css`
+- Tailwind v4 import
+- CSS custom properties for design tokens:
+  - `--color-krishi-green: #2E7D32` (Agricultural green)
+  - `--color-tech-blue: #1565C0` (Tech blue)
+  - `--color-gold: #D4AF37` (Gold accents)
+  - `--color-bg-dark: #0A0F1C` (Dark background)
+- Glassmorphism utilities
+- Gradient presets
+- Animation keyframes (fade-in, slide-up, pulse, shimmer)
+- Custom scrollbar styling
+- Dark mode as default
+
+#### Google Fonts
+- **Inter** for UI text
+- **Outfit** for headings
+- **Noto Sans Telugu/Tamil/Devanagari** for multilingual content
+
+---
+
+### Component 5: KrishiGarv Selfie Tool (WOW FACTOR)
+
+#### [NEW] `backend/app/services/selfie_service.py`
+- HuggingFace image classification for crop detection
+- Pillow-based image processing:
+  - Circular crop of farmer photo
+  - Overlay branded PNG frame
+  - Add text overlays (crop name, product, greeting in regional language)
+  - Syngenta logo placement
+- 3 pre-designed frames:
+  1. "Syngenta Rice Care" — Green paddy theme
+  2. "Cotton Protection Expert" — White field theme
+  3. "Wheat Harvest Champion" — Golden field theme
+
+#### [NEW] Frame template assets
+- Generated via image generation tool
+- Professional branded agricultural frames
+- Regional language greetings embedded
+
+---
+
+### Component 6: Internationalization (i18n)
+
+#### [NEW] `frontend/src/i18n/` directory
+- `en.json` — English translations
+- `hi.json` — Hindi translations
+- `te.json` — Telugu translations
+- `ta.json` — Tamil translations
+- i18next configuration
+- Language switcher component
+
+---
+
+### Component 7: PWA & Offline Support
+
+#### [NEW] `frontend/public/manifest.json`
+- App name, icons, theme color, display: standalone
+
+#### [NEW] `frontend/public/sw.js`
+- Cache-first strategy for static assets
+- Network-first for API calls with fallback
+- Offline indicator
+- Background sync for queued messages
+
+---
+
+### Component 8: Documentation
+
+#### [NEW] `docs/KrishiMind_Documentation.md`
+- Section 1: Problem Interpretation & Approach (2 pages)
+- Section 2: Data Strategy (2 pages)
+- Section 3: Model/System Design (3 pages)
+- Section 4: Expected Impact (1.5 pages)
+- Section 5: Limitations & Assumptions (1.5 pages)
+
+---
+
+## Implementation Priority (4-Day Sprint)
+
+### Day 1 (May 16 — TODAY): Foundation + Backend Core
+| Time | Task | Impact |
+|------|------|--------|
+| Now-2hr | Project scaffolding (monorepo, deps, configs) | Foundation |
+| 2-4hr | Synthetic data generation (1000 farmers, campaigns) | Data layer |
+| 4-6hr | RAG pipeline (ChromaDB + embeddings + knowledge base) | **CRITICAL** |
+| 6-8hr | Groq LLM integration + multilingual generation | **CRITICAL** |
+| 8-10hr | FastAPI endpoints (campaigns, farmers, RAG query) | Backend API |
+
+### Day 2 (May 17): Frontend Dashboard + Campaign Flow
+| Time | Task | Impact |
+|------|------|--------|
+| 0-3hr | React dashboard shell + design system + sidebar/header | UI Foundation |
+| 3-5hr | Campaign creation wizard with AI generation | **HIGH** |
+| 5-7hr | Farmer management page | Medium |
+| 7-9hr | Analytics dashboard with charts | **HIGH** |
+| 9-10hr | RAG demo page (interactive query) | **HIGH** |
+
+### Day 3 (May 18): KrishiGarv + Integration + Polish
+| Time | Task | Impact |
+|------|------|--------|
+| 0-3hr | KrishiGarv selfie tool (full flow) | **WOW FACTOR** |
+| 3-5hr | Twilio WhatsApp/SMS integration | Medium |
+| 5-7hr | i18n + language switching | Medium |
+| 7-9hr | PWA setup (service worker, manifest) | Medium |
+| 9-10hr | Bug fixes + UI polish + animations | Polish |
+
+### Day 4 (May 19): Documentation + Deployment + Demo Prep
+| Time | Task | Impact |
+|------|------|--------|
+| 0-3hr | 10-page documentation | **REQUIRED** |
+| 3-5hr | Deploy backend (Render) + frontend (Netlify) | **REQUIRED** |
+| 5-7hr | Demo script rehearsal + backup screenshots | Demo prep |
+| 7-8hr | README.md + GitHub cleanup | Submission |
+| 8-10hr | Final testing + contingency plans | Safety |
+
+---
+
+## Verification Plan
+
+### Automated Tests
+- RAG pipeline accuracy: Query 10 known scenarios, verify grounded responses
+- Multilingual output: Generate messages in Telugu/Tamil/Hindi, verify non-English output
+- API endpoint tests: All CRUD operations return 200/201
+- Message generation speed: 50 messages in <2 minutes
+- Frontend build: `npm run build` succeeds without errors
+
+### Manual Verification
+- **Live Demo Flow:** Dashboard → Create Campaign → Generate Messages → Send WhatsApp → KrishiGarv Selfie → Analytics
+- **RAG Accuracy:** Human evaluation of 10 sample queries for hallucination
+- **Native Language Check:** Verify Telugu/Tamil/Hindi outputs are grammatically correct
+- **Mobile Responsive:** Test on 320px, 768px, 1280px breakpoints
+- **Browser Test:** Record full demo flow as video for submission
+
+### Performance Targets
+- Dashboard load: <3 seconds
+- Message generation (50 msgs): <2 minutes
+- KrishiGarv image: <10 seconds
+- RAG query response: <5 seconds
+- Hallucination rate: <5%
