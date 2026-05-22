@@ -12,34 +12,46 @@ class AutomationService:
     def __init__(self):
         self.news_api_key = os.getenv("NEWS_API_KEY")
         self.weather_api_key = os.getenv("OPENWEATHER_API_KEY")
+        self.weatherstack_api_key = os.getenv("WEATHERSTACK_API_KEY")
         self.pipeline = get_rag_pipeline()
 
     def fetch_agricultural_news(self) -> list:
         articles = []
-        # Try NewsAPI first
+        # Try TheNewsAPI first (thenewsapi.com)
         if self.news_api_key and not self.news_api_key.startswith("your_"):
             try:
-                url = f"https://newsapi.org/v2/everything?q=agriculture+india+crop+pest+disease&sortBy=publishedAt&pageSize=10&apiKey={self.news_api_key}"
-                r = requests.get(url, timeout=10)
+                url = "https://api.thenewsapi.com/v1/news/all"
+                params = {
+                    "api_token": self.news_api_key,
+                    "search": "agriculture India crop pest disease",
+                    "language": "en",
+                    "limit": 10
+                }
+                r = requests.get(url, params=params, timeout=10)
                 if r.status_code == 200:
                     data = r.json()
-                    for item in data.get("articles", []):
+                    for item in data.get("data", []):
                         articles.append({
                             "title": item.get("title") or "",
-                            "description": item.get("description") or "",
+                            "description": item.get("description") or item.get("snippet") or "",
                             "url": item.get("url") or "",
-                            "source": "NewsAPI"
+                            "source": item.get("source") or "TheNewsAPI"
                         })
-                    print(f"[Automation] Fetched {len(articles)} articles from NewsAPI")
+                    print(f"[Automation] Fetched {len(articles)} articles from TheNewsAPI")
                     if articles:
                         return articles
+                else:
+                    print(f"[Automation] TheNewsAPI returned status {r.status_code}: {r.text}")
             except Exception as e:
-                print(f"[Automation] NewsAPI failed: {e}")
+                print(f"[Automation] TheNewsAPI failed: {e}")
 
         # Fallback to Google News RSS feed
         try:
             url = "https://news.google.com/rss/search?q=agriculture+india+pest+crop+disease&hl=en-IN&gl=IN&ceid=IN:en"
-            r = requests.get(url, timeout=10)
+            headers = {
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+            }
+            r = requests.get(url, headers=headers, timeout=10)
             if r.status_code == 200:
                 root = ET.fromstring(r.text)
                 for item in root.findall(".//item")[:10]:
@@ -59,6 +71,8 @@ class AutomationService:
                 print(f"[Automation] Fetched {len(articles)} articles from RSS feed")
                 if articles:
                     return articles
+            else:
+                print(f"[Automation] Google News RSS returned status {r.status_code}")
         except Exception as e:
             print(f"[Automation] RSS fetch failed: {e}")
 
@@ -86,24 +100,7 @@ class AutomationService:
         ]
 
     def fetch_weather_status(self, state: str, district: str) -> str:
-        # 1. Try WeatherStack first since user explicitly has configured this key in NEWS_API_KEY
-        if self.news_api_key and not self.news_api_key.startswith("your_"):
-            try:
-                url = f"http://api.weatherstack.com/current?access_key={self.news_api_key}&query={district}"
-                r = requests.get(url, timeout=5)
-                if r.status_code == 200:
-                    data = r.json()
-                    if "current" in data:
-                        temp = data["current"].get("temperature")
-                        humidity = data["current"].get("humidity")
-                        desc_list = data["current"].get("weather_descriptions", ["Cloudy"])
-                        desc = desc_list[0] if desc_list else "Cloudy"
-                        print(f"[Automation] Successfully fetched live weather via WeatherStack for {district}")
-                        return f"{desc.capitalize()}, Temperature: {temp}°C, Humidity: {humidity}%"
-            except Exception as e:
-                print(f"[Automation] WeatherStack API failed for {district}: {e}")
-
-        # 2. Try OpenWeatherMap
+        # 1. Try OpenWeatherMap first
         if self.weather_api_key and not self.weather_api_key.startswith("your_"):
             try:
                 url = f"https://api.openweathermap.org/data/2.5/weather?q={district},IN&units=metric&appid={self.weather_api_key}"
@@ -115,8 +112,31 @@ class AutomationService:
                     desc = data.get("weather", [{}])[0].get("description", "cloudy")
                     print(f"[Automation] Successfully fetched live weather via OWM for {district}")
                     return f"{desc.capitalize()}, Temperature: {temp}°C, Humidity: {humidity}%"
+                else:
+                    print(f"[Automation] OWM Weather API returned status {r.status_code}: {r.text}")
             except Exception as e:
                 print(f"[Automation] OWM Weather API failed for {district}: {e}")
+
+        # 2. Try WeatherStack second
+        if self.weatherstack_api_key and not self.weatherstack_api_key.startswith("your_"):
+            try:
+                url = f"http://api.weatherstack.com/current?access_key={self.weatherstack_api_key}&query={district}"
+                r = requests.get(url, timeout=5)
+                if r.status_code == 200:
+                    data = r.json()
+                    if "current" in data:
+                        temp = data["current"].get("temperature")
+                        humidity = data["current"].get("humidity")
+                        desc_list = data["current"].get("weather_descriptions", ["Cloudy"])
+                        desc = desc_list[0] if desc_list else "Cloudy"
+                        print(f"[Automation] Successfully fetched live weather via WeatherStack for {district}")
+                        return f"{desc.capitalize()}, Temperature: {temp}°C, Humidity: {humidity}%"
+                    elif "error" in data:
+                        print(f"[Automation] WeatherStack API returned error: {data['error']}")
+                else:
+                    print(f"[Automation] WeatherStack API returned status {r.status_code}")
+            except Exception as e:
+                print(f"[Automation] WeatherStack API failed for {district}: {e}")
 
         # 3. Fallback options
         weather_options = {
@@ -220,7 +240,7 @@ Only generate proposals for crops and states listed above."""
                 "crop": "Wheat", "pest": "Yellow Rust", "state": "Punjab", "district": "Ludhiana", "urgency": "high",
                 "message_templates": {
                     "English": "Wheat Rust Alert: Damp weather triggers Rust threat. Apply Tilt 1ml/liter.",
-                    "Punjabi": "ਕਣਕ ਰਤੂਆ ਅਲਰਟ: ਨਮੀ ਵਾਲਾ ਮੌਸਮ ਬਿਮਾਰੀ ਵਧਾ ਸਕਦਾ ਹੈ। ਟਿਲट 1 ਮਿ.ਲੀ./ਲਿਟਰ ਲਗਾਓ।"
+                    "Punjabi": "ਕਣਕ ਰਤੂਆ ਅਲਰਟ: ਨਮੀ ਵਾਲਾ ਮੌਸਮ ਬਿਮਾਰੀ ਵਧਾ ਸਕਦਾ ਹੈ। ਟਿਲਟ 1 ਮਿ.ਲੀ./ਲਿਟਰ ਲਗਾਓ।"
                 }
             },
             "blast": {

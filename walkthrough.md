@@ -29,6 +29,14 @@ This document details the completed rebranding changes, UI/UX upgrades, media as
 * **Exclusions**: Cleanly created the subfolder `T7 x sygneta hackathon` and replicated all source files, docs, and assets. Left out developer/temporary files (`node_modules`, `.env`, python virtual environments `.venv`, and `__pycache__`).
 * **Documentation Paths**: Updated markdown documents (`README.md` and `walkthrough.md`) in the subfolder to utilize relative paths (`preview/...`) for full compatibility on GitHub.
 
+### 5. News & Weather Alert Scanning APIs Update
+* **News Provider Migration**: Transitioned from `newsapi.org` to `thenewsapi.com` inside the `fetch_agricultural_news` service. Handled authentication queries via the `api_token` GET parameter.
+* **Resilient Fallbacks**: Integrated robust error-handling so that if `thenewsapi.com` keys are invalid or absent, the pipeline automatically falls back to parsing the Google News RSS feed, which remains fully operational.
+* **RSS Blocking Mitigation**: Equipped the RSS retriever with standard desktop web-browser request headers (`User-Agent`) to prevent requests from being blocked by Google when hosted on remote environments.
+* **Decoupled API Key & Weather Re-ordering**:
+  * Weather queries are now re-ordered to prioritize **OpenWeatherMap** (using the confirmed valid `OPENWEATHER_API_KEY`).
+  * Replaced the reused/overloaded `NEWS_API_KEY` for WeatherStack with a distinct `WEATHERSTACK_API_KEY` configuration.
+
 ---
 
 ## 📸 Captured UI/UX Highlights
